@@ -14,12 +14,18 @@ Tabインデントを色やバーで可視化し、ネストの深さを一目�
 
 ## インストール
 
-### 手動インストール
+### GitHub Releasesから（推奨・手軽）
 
-1. このリポジトリをクローン、またはリリースからダウンロード
+1. [Releases](https://github.com/ktr17/obsidian-tab-indentation-color/releases) ページから最新版の `main.js` と `manifest.json` をダウンロード
+2. Obsidian vault の `.obsidian/plugins/obsidian-tab-indentation-color/` フォルダを作成し、2ファイルをコピー
+3. Obsidian の設定 → コミュニティプラグイン からプラグインを有効化
+
+### ソースからビルドする場合
+
+1. このリポジトリをクローン
 2. `npm install` で依存関係をインストール
-3. `npm run build` でビルド
-4. `main.js`、`manifest.json`、`styles.css`（あれば）を Obsidian vault の `.obsidian/plugins/obsidian-tab-indentation-color/` にコピー
+3. `npm run build` でビルド（`main.js` が生成される）
+4. `main.js`、`manifest.json` を Obsidian vault の `.obsidian/plugins/obsidian-tab-indentation-color/` にコピー
 5. Obsidian の設定 → コミュニティプラグイン からプラグインを有効化
 
 ## 開発
@@ -29,6 +35,13 @@ npm install
 npm run dev    # 開発用ビルド（ウォッチモード）
 npm run build  # 本番用ビルド
 ```
+
+## リリース方法
+
+1. `npm version patch`（または `minor`/`major`）を実行
+   - `manifest.json` と `versions.json` が自動更新される
+2. `git push && git push --tags` でタグをpush
+3. GitHub Actions（`.github/workflows/release.yml`）が自動でビルドし、`main.js`・`manifest.json` を添付したGitHub Releaseを作成
 
 ## ライセンス
 
