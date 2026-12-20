@@ -1,7 +1,7 @@
 {
 	"id": "tab-indentation-color",
 	"name": "Tab Indentation Color",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"minAppVersion": "0.15.0",
 	"description": "Tabインデントを色やバーで可視化し、ネストの深さを一目で分かりやすくします。",
 	"author": "Keitaro",
