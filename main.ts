@@ -27,6 +27,8 @@ interface TabIndentationColorSettings {
 	colors: string[];
 	// 「縦線（バー）」スタイル選択時の線の太さ(px)
 	lineWidth: number;
+	// この文字列を含む見出しの直下〜次の見出しの手前までだけ色付けする。空文字なら全文書が対象
+	callTreeHeadingKeyword: string;
 }
 
 const DEFAULT_SETTINGS: TabIndentationColorSettings = {
@@ -34,6 +36,7 @@ const DEFAULT_SETTINGS: TabIndentationColorSettings = {
 	spacesPerLevel: 4,
 	colors: DEFAULT_COLORS,
 	lineWidth: 2,
+	callTreeHeadingKeyword: "コールツリー",
 };
 
 // 行頭のインデント単位（タブ1文字、またはspacesPerLevel個のスペース）の範囲一覧を返す
@@ -75,25 +78,67 @@ const spacesPerLevelFacet = Facet.define<number, number>({
 		values.length ? values[values.length - 1] : DEFAULT_SETTINGS.spacesPerLevel,
 });
 
+// コールツリー用見出しキーワードをCodeMirror側のエディタ拡張に渡すためのFacet
+const callTreeHeadingKeywordFacet = Facet.define<string, string>({
+	combine: (values) =>
+		values.length ? values[values.length - 1] : DEFAULT_SETTINGS.callTreeHeadingKeyword,
+});
+
+const HEADING_RE = /^#{1,6}\s/;
+
+// keywordを含む見出し〜次の見出し（レベル問わず）の手前までを色付け対象の範囲として返す。
+// keywordが空文字なら文書全体を対象にする（null）
+function getCallTreeScopes(
+	view: EditorView,
+	keyword: string
+): { from: number; to: number }[] | null {
+	if (!keyword) return null;
+
+	const scopes: { from: number; to: number }[] = [];
+	const doc = view.state.doc;
+	let scopeStart = -1;
+
+	for (let i = 1; i <= doc.lines; i++) {
+		const line = doc.line(i);
+		if (HEADING_RE.test(line.text)) {
+			if (scopeStart !== -1) {
+				scopes.push({ from: scopeStart, to: line.from - 1 });
+				scopeStart = -1;
+			}
+			if (line.text.includes(keyword)) {
+				scopeStart = line.from;
+			}
+		}
+	}
+	if (scopeStart !== -1) {
+		scopes.push({ from: scopeStart, to: doc.length });
+	}
+	return scopes;
+}
+
 function buildDecorations(view: EditorView): DecorationSet {
 	const spacesPerLevel = view.state.facet(spacesPerLevelFacet);
+	const keyword = view.state.facet(callTreeHeadingKeywordFacet);
+	const scopes = getCallTreeScopes(view, keyword);
 	const builder = new RangeSetBuilder<Decoration>();
 
 	for (const { from, to } of view.visibleRanges) {
 		let pos = from;
 		while (pos <= to) {
 			const line = view.state.doc.lineAt(pos);
-			const units = getIndentUnits(line.text, spacesPerLevel);
-			units.forEach((unit, level) => {
-				const colorIndex = level % DEFAULT_COLORS.length;
-				builder.add(
-					line.from + unit.from,
-					line.from + unit.to,
-					Decoration.mark({
-						class: `tab-indentation-color-unit tab-indentation-color-level-${colorIndex}`,
-					})
-				);
-			});
+			if (scopes === null || scopes.some((s) => line.from >= s.from && line.from <= s.to)) {
+				const units = getIndentUnits(line.text, spacesPerLevel);
+				units.forEach((unit, level) => {
+					const colorIndex = level % DEFAULT_COLORS.length;
+					builder.add(
+						line.from + unit.from,
+						line.from + unit.to,
+						Decoration.mark({
+							class: `tab-indentation-color-unit tab-indentation-color-level-${colorIndex}`,
+						})
+					);
+				});
+			}
 			pos = line.to + 1;
 		}
 	}
@@ -149,11 +194,12 @@ export default class TabIndentationColorPlugin extends Plugin {
 		await this.saveData(this.settings);
 	}
 
-	// spacesPerLevelの変更はデコレーションの再計算が必要なため、拡張ごと作り直す
+	// spacesPerLevelやキーワードの変更はデコレーションの再計算が必要なため、拡張ごと作り直す
 	rebuildEditorExtensions() {
 		this.editorExtensions.length = 0;
 		this.editorExtensions.push(
 			spacesPerLevelFacet.of(this.settings.spacesPerLevel),
+			callTreeHeadingKeywordFacet.of(this.settings.callTreeHeadingKeyword),
 			indentHighlightPlugin
 		);
 		this.app.workspace.updateOptions();
@@ -234,6 +280,21 @@ class TabIndentationColorSettingTab extends PluginSettingTab {
 					.setDynamicTooltip()
 					.onChange(async (value) => {
 						this.plugin.settings.spacesPerLevel = value;
+						await this.plugin.saveSettings();
+						this.plugin.rebuildEditorExtensions();
+					})
+			);
+
+		new Setting(containerEl)
+			.setName("コールツリー用見出しキーワード")
+			.setDesc(
+				"このキーワードを含む見出し〜次の見出し（レベル問わず）の手前までだけ色付けします。空欄にすると文書全体が対象になります"
+			)
+			.addText((text) =>
+				text
+					.setValue(this.plugin.settings.callTreeHeadingKeyword)
+					.onChange(async (value) => {
+						this.plugin.settings.callTreeHeadingKeyword = value;
 						await this.plugin.saveSettings();
 						this.plugin.rebuildEditorExtensions();
 					})
