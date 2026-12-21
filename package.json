@@ -1,6 +1,6 @@
 {
 	"name": "obsidian-tab-indentation-color",
-	"version": "0.2.0",
+	"version": "0.3.0",
 	"description": "Tabインデントを色やバーで可視化するObsidianプラグイン",
 	"main": "main.js",
 	"scripts": {
