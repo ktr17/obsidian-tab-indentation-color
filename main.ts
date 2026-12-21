@@ -29,6 +29,10 @@ interface TabIndentationColorSettings {
 	lineWidth: number;
 	// この文字列を含む見出しの直下〜次の見出しの手前までだけ色付けする。空文字なら全文書が対象
 	callTreeHeadingKeyword: string;
+	// 「UX.Mel.ClassName.MethodName()」のような行で、最後の「.」より後ろの識別子（関数名）に付ける色
+	functionNameColor: string;
+	// 関数名を太字にするかどうか
+	functionNameBold: boolean;
 }
 
 const DEFAULT_SETTINGS: TabIndentationColorSettings = {
@@ -37,6 +41,8 @@ const DEFAULT_SETTINGS: TabIndentationColorSettings = {
 	colors: DEFAULT_COLORS,
 	lineWidth: 2,
 	callTreeHeadingKeyword: "コールツリー",
+	functionNameColor: "#d19a66",
+	functionNameBold: false,
 };
 
 // 行頭のインデント単位（タブ1文字、またはspacesPerLevel個のスペース）の範囲一覧を返す
@@ -116,6 +122,24 @@ function getCallTreeScopes(
 	return scopes;
 }
 
+// 行本体（インデントを除いた部分）のうち、最後の「.」より後ろの識別子（括弧の手前まで）の範囲を返す。
+// 「UX.Mel.ClassName.MethodName()」なら MethodName の部分
+function getFunctionNameRange(
+	lineText: string,
+	bodyFrom: number
+): { from: number; to: number } | null {
+	const body = lineText.slice(bodyFrom);
+	const lastDot = body.lastIndexOf(".");
+	if (lastDot === -1) return null;
+
+	const afterDot = body.slice(lastDot + 1);
+	const match = afterDot.match(/^[A-Za-z0-9_]+/);
+	if (!match) return null;
+
+	const start = bodyFrom + lastDot + 1;
+	return { from: start, to: start + match[0].length };
+}
+
 function buildDecorations(view: EditorView): DecorationSet {
 	const spacesPerLevel = view.state.facet(spacesPerLevelFacet);
 	const keyword = view.state.facet(callTreeHeadingKeywordFacet);
@@ -138,6 +162,16 @@ function buildDecorations(view: EditorView): DecorationSet {
 						})
 					);
 				});
+
+				const bodyFrom = units.length ? units[units.length - 1].to : 0;
+				const fnRange = getFunctionNameRange(line.text, bodyFrom);
+				if (fnRange) {
+					builder.add(
+						line.from + fnRange.from,
+						line.from + fnRange.to,
+						Decoration.mark({ class: "tab-indentation-color-function-name" })
+					);
+				}
 			}
 			pos = line.to + 1;
 		}
@@ -219,8 +253,13 @@ export default class TabIndentationColorPlugin extends Plugin {
 :root {
 ${colorVars}
 	--tab-indentation-color-line-width: ${this.settings.lineWidth}px;
+	--tab-indentation-color-function-name: ${this.settings.functionNameColor};
 }
 ${styleRule}
+.tab-indentation-color-function-name {
+	color: var(--tab-indentation-color-function-name);
+	${this.settings.functionNameBold ? "font-weight: bold;" : ""}
+}
 `;
 	}
 
@@ -313,6 +352,29 @@ class TabIndentationColorSettingTab extends PluginSettingTab {
 						await this.plugin.saveSettings();
 						this.plugin.applyCssVariables();
 					})
+			);
+
+		new Setting(containerEl)
+			.setName("関数名の強調色")
+			.setDesc(
+				'コールツリー範囲内の行で「UX.Mel.ClassName.MethodName()」のように最後の「.」より後ろにある識別子（関数名）に付ける色'
+			)
+			.addColorPicker((picker) =>
+				picker.setValue(this.plugin.settings.functionNameColor).onChange(async (value) => {
+					this.plugin.settings.functionNameColor = value;
+					await this.plugin.saveSettings();
+					this.plugin.applyCssVariables();
+				})
+			);
+
+		new Setting(containerEl)
+			.setName("関数名を太字にする")
+			.addToggle((toggle) =>
+				toggle.setValue(this.plugin.settings.functionNameBold).onChange(async (value) => {
+					this.plugin.settings.functionNameBold = value;
+					await this.plugin.saveSettings();
+					this.plugin.applyCssVariables();
+				})
 			);
 
 		containerEl.createEl("h3", { text: "インデントレベルごとの色" });
